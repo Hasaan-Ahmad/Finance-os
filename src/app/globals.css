@@ -1,0 +1,42 @@
+@import "tailwindcss";
+
+/* Finance OS design tokens: calm, high-legibility, restrained colour used for status semantics. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-ink: #16181d;
+  --color-muted: #5f6672;
+  --color-faint: #8a919d;
+  --color-line: #e4e6ea;
+  --color-surface: #ffffff;
+  --color-canvas: #f6f7f9;
+  --color-accent: #1f5c4a;
+  --color-accent-soft: #e6f0ec;
+  --color-positive: #1d6b3f;
+  --color-positive-soft: #e5f3ea;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fbf1dc;
+  --color-danger: #a4282b;
+  --color-danger-soft: #fbe9e9;
+  --color-info: #23518c;
+  --color-info-soft: #e7eef8;
+}
+
+html {
+  color: var(--color-ink);
+  background: var(--color-canvas);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Amounts align and compare cleanly */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+    animation: none !important;
+  }
+}
