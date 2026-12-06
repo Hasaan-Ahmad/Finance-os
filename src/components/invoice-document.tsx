@@ -1,7 +1,7 @@
 // HTML rendering of an InvoiceDocument (live preview and detail page).
 // Text is rendered through React (escaped); no raw HTML.
 import type { InvoiceDocument, PartyBlock } from "@/modules/invoicing/document";
-import { formatAmount, formatDate } from "./money";
+import { formatAmount, formatDate, formatUnitPrice } from "./money";
 
 function Party({ title, party }: { title: string; party: PartyBlock }) {
   return (
@@ -26,19 +26,17 @@ function Party({ title, party }: { title: string; party: PartyBlock }) {
 
 export function InvoiceDocumentView({ doc }: { doc: InvoiceDocument }) {
   const money = (v: string) => formatAmount(v, doc.currency);
+  const price = (v: string) => formatUnitPrice(v, doc.currency);
   return (
     <article className="relative overflow-hidden rounded-lg border border-line bg-white p-6 text-[13px] leading-relaxed text-ink sm:p-8">
-      {doc.status !== "ISSUED" ? (
-        <p
-          aria-hidden
-          className="pointer-events-none absolute top-6 right-6 rotate-6 rounded border-2 border-faint/50 px-3 py-1 text-sm font-bold tracking-widest text-faint/70"
-        >
-          {doc.status === "DRAFT" ? "DRAFT" : "VOID"}
-        </p>
-      ) : null}
       <header className="flex flex-wrap justify-between gap-6">
         <Party title="From" party={doc.business} />
         <div className="text-right">
+          {doc.status !== "ISSUED" ? (
+            <p className="mb-2 inline-block rounded border-2 border-faint/50 px-2 py-0.5 text-xs font-bold tracking-widest text-faint">
+              {doc.status === "DRAFT" ? "DRAFT" : "VOID"}
+            </p>
+          ) : null}
           <p className="text-2xl font-semibold tracking-tight">Invoice</p>
           <p className="mt-1 text-muted">{doc.number ?? "Number assigned when issued"}</p>
           <dl className="mt-3 grid grid-cols-[auto_auto] justify-end gap-x-4 gap-y-0.5 text-[12px]">
@@ -71,7 +69,7 @@ export function InvoiceDocumentView({ doc }: { doc: InvoiceDocument }) {
                 {line.taxes.length ? <p className="text-[11px] text-faint">{line.taxes.join(", ")}</p> : null}
               </td>
               <td className="tabular py-2 text-right">{line.quantity}</td>
-              <td className="tabular py-2 text-right">{line.unitPrice}</td>
+              <td className="tabular py-2 text-right">{price(line.unitPrice)}</td>
               <td className="tabular py-2 text-right">{money(line.lineSubtotal)}</td>
             </tr>
           ))}

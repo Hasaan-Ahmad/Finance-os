@@ -4,6 +4,7 @@
 // Wider script support needs bundled fonts (Architecture Q-A6).
 import { Document, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { getCurrency } from "@/shared/currencies";
+import { Decimal } from "@/shared/money";
 import type { InvoiceDocument, PartyBlock } from "./document";
 
 const styles = StyleSheet.create({
@@ -38,6 +39,12 @@ function money(amount: string, currency: string) {
     amount as unknown as number,
   );
   return `${currency} ${formatted}`;
+}
+
+function unitPrice(value: string, currency: string) {
+  const minorUnits = getCurrency(currency).minorUnits;
+  const d = new Decimal(value);
+  return d.toFixed(Math.max(minorUnits, d.decimalPlaces()));
 }
 
 function date(value: string) {
@@ -103,7 +110,7 @@ function InvoicePdf({ doc }: { doc: InvoiceDocument }) {
               {line.taxes.length ? <Text style={[styles.muted, { fontSize: 8 }]}>{line.taxes.join(", ")}</Text> : null}
             </View>
             <Text style={styles.cNum}>{line.quantity}</Text>
-            <Text style={styles.cAmt}>{line.unitPrice}</Text>
+            <Text style={styles.cAmt}>{unitPrice(line.unitPrice, doc.currency)}</Text>
             <Text style={styles.cAmt}>{m(line.lineSubtotal)}</Text>
           </View>
         ))}

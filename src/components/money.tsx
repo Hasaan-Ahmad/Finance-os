@@ -1,6 +1,7 @@
 // Display helpers. Formatting only; values stay decimal strings.
 import { DISPLAY_STATUS_LABEL, type InvoiceDisplayStatus } from "@/modules/invoicing/domain/status";
 import { getCurrency } from "@/shared/currencies";
+import { Decimal } from "@/shared/money";
 import { Badge } from "./ui/primitives";
 
 export function formatAmount(amount: string, currency: string, locale = "en-US"): string {
@@ -15,6 +16,20 @@ export function formatAmount(amount: string, currency: string, locale = "en-US")
     }).format(amount as unknown as number);
   } catch {
     return `${currency} ${amount}`;
+  }
+}
+
+/**
+ * Unit prices may carry more decimals than the currency (e.g. 33.333), but never
+ * fewer: "50" displays as "50.00" for USD. Display only.
+ */
+export function formatUnitPrice(value: string, currency: string): string {
+  const minorUnits = getCurrency(currency).minorUnits;
+  try {
+    const d = new Decimal(value);
+    return d.toFixed(Math.max(minorUnits, d.decimalPlaces()));
+  } catch {
+    return value;
   }
 }
 
