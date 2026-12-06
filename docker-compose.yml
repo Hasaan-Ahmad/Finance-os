@@ -1,6 +1,21 @@
-# Finance OS — Docker Compose (NOT YET VERIFIED by the maintainers).
-# Usage: copy .env.example to .env, set the secrets, then `docker compose up -d`.
-# Put a TLS reverse proxy in front of the app for any non-local use.
+# Finance OS — Docker Compose
+#
+#   1. cp .env.example .env   and set POSTGRES_PASSWORD, BETTER_AUTH_SECRET,
+#      APP_ENCRYPTION_KEY and APP_URL (see README → "Run with Docker")
+#   2. docker compose up -d --build
+#   3. open APP_URL (default http://localhost:3000)
+#
+# Services: db (PostgreSQL 18) → migrate (one-shot) → app (web) + worker (jobs)
+
+x-app: &app
+  image: finance-os:local
+  build: .
+  init: true
+  env_file: .env
+  environment:
+    # Always points at the bundled database (overrides DATABASE_URL from .env).
+    DATABASE_URL: postgresql://finance_os:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/finance_os
+    STORAGE_LOCAL_PATH: /data/files
 
 services:
   db:
@@ -8,37 +23,32 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: finance_os
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: finance_os
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
     volumes:
-      # PostgreSQL 18 images keep data under /var/lib/postgresql (PGDATA /var/lib/postgresql/18/docker)
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql
       - pgdata:/var/lib/postgresql
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finance_os -d finance_os"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 30
 
   migrate:
-    build: .
-    command: ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts"]
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://finance_os:${POSTGRES_PASSWORD}@db:5432/finance_os
+    <<: *app
+    restart: "no"
+    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/tsx prisma/seed.ts"]
     depends_on:
       db:
         condition: service_healthy
 
   app:
-    build: .
+    <<: *app
     restart: unless-stopped
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://finance_os:${POSTGRES_PASSWORD}@db:5432/finance_os
-      STORAGE_LOCAL_PATH: /data/files
     ports:
-      - "127.0.0.1:3000:3000"
+      # Only reachable from this computer by default. See README to expose it.
+      - "${APP_BIND:-127.0.0.1}:${APP_PORT:-3000}:3000"
     volumes:
       - appdata:/data
     depends_on:
@@ -48,16 +58,13 @@ services:
       test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 15s
       timeout: 5s
+      start_period: 30s
       retries: 5
 
   worker:
-    build: .
+    <<: *app
     restart: unless-stopped
-    command: ["npx", "tsx", "src/worker/main.ts"]
-    env_file: .env
-    environment:
-      DATABASE_URL: postgresql://finance_os:${POSTGRES_PASSWORD}@db:5432/finance_os
-      STORAGE_LOCAL_PATH: /data/files
+    command: ["node_modules/.bin/tsx", "src/worker/main.ts"]
     volumes:
       - appdata:/data
     depends_on:
