@@ -26,13 +26,16 @@ export function proxy(request: NextRequest) {
   requestHeaders.set("content-security-policy", csp);
 
   // Coarse redirect for signed-out page requests. Authorization happens server-side per request.
+  let response: NextResponse;
   if (request.nextUrl.pathname.startsWith("/w/") && !getSessionCookie(request)) {
     const url = new URL("/sign-in", request.url);
     url.searchParams.set("next", request.nextUrl.pathname);
-    return NextResponse.redirect(url);
+    response = NextResponse.redirect(url);
+  } else {
+    response = NextResponse.next({ request: { headers: requestHeaders } });
   }
 
-  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  // Security headers on every response, including redirects.
   response.headers.set("content-security-policy", csp);
   response.headers.set("x-request-id", requestId);
   response.headers.set("x-content-type-options", "nosniff");

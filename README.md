@@ -11,7 +11,7 @@ License: [Apache-2.0](./LICENSE)
 
 > 🧪 **Status: In development — pre-alpha.**
 >
-> The invoicing, payments, expenses and budgets core works and is covered by automated tests (unit tests plus integration tests against a real PostgreSQL 18). Several features from the [PRD](./PRD.md) are **not built yet** (see [Core Features](#core-features)). Do not use it for real financial records until the first alpha release.
+> The invoicing, payments, expenses and budgets core works and is covered by automated tests (unit tests, integration tests against a real PostgreSQL 18, and an end-to-end Docker smoke test). Several features from the [PRD](./PRD.md) are **not built yet** (see [Core Features](#core-features)). Do not use it for real financial records until the first alpha release.
 
 | Stage | State |
 |---|---|
@@ -39,7 +39,7 @@ It is **not** a double-entry accounting system, tax-filing tool, payment process
 
 ### Invoicing
 - ✅ Business profile used on new invoices; issued invoices keep an immutable snapshot (with SHA-256 hash)
-- ✅ Reusable customers (individuals and companies), archive or delete-if-unused, duplicate warnings in the service layer
+- ✅ Reusable customers (individuals and companies), archive or delete-if-unused
 - ✅ Invoice editor with **live preview** that runs the same calculation code as the server (`calc_v1`)
 - ✅ Line items, invoice-level percentage or fixed discount (allocated proportionally), multiple tax rates per line
 - ✅ Decimal-exact money (`NUMERIC` + decimal.js), per-currency minor units, half-up or half-even rounding
@@ -96,32 +96,223 @@ It is **not** a double-entry accounting system, tax-filing tool, payment process
 
 ## Technology Stack
 
-Next.js 16 (App Router) · React 19.3 · TypeScript (strict) · Node.js 24 LTS · PostgreSQL 18 · Prisma ORM 7 (with `@prisma/adapter-pg`) · Better Auth (organization plugin) · Tailwind CSS 4 · Zod 4 · React Hook Form · Recharts · pg-boss 12 · @react-pdf/renderer · Vitest. Details: [Architecture §5](./Architecture.md#5-technology-stack).
-
----
-
-## System Requirements
-
-| Requirement | Detail |
-|---|---|
-| Node.js | 24 LTS and npm |
-| Database | PostgreSQL 18 (dedicated database, UTF-8) |
-| Storage | A persistent directory for files |
-| Optional | SMTP server (verification, password reset, invitation emails) |
-
-No Redis or other services are required.
+Next.js 16 (App Router) · React 19.3 · TypeScript (strict) · Node.js 24 LTS · PostgreSQL 18 · Prisma ORM 7 (with `@prisma/adapter-pg`) · Better Auth (organization plugin) · Tailwind CSS 4 · Zod 4 · React Hook Form · Recharts · pg-boss 12 · @react-pdf/renderer · Vitest · Docker. Details: [Architecture §5](./Architecture.md#5-technology-stack).
 
 ---
 
 ## Installation
 
-### Native installation (verified on a development machine)
+There are two ways to run Finance OS:
+
+| | **Option 1 — Docker** (recommended) | **Option 2 — Native** |
+|---|---|---|
+| You install | Docker only | Node.js 24 + PostgreSQL 18 |
+| Database | Included (PostgreSQL 18 container) | You provide it |
+| Best for | Most people, home servers, VPS | Developers, existing PostgreSQL servers |
+
+---
+
+## Option 1 — Run with Docker (recommended)
+
+Docker runs Finance OS and its database in isolated containers, so you don't need to install Node.js or PostgreSQL yourself. Everything stays on your machine.
+
+> ✅ This setup is tested automatically on every change: CI builds the image, starts the full stack on Linux, runs an end-to-end smoke test and checks that data survives a restart. Docker Desktop on Windows and macOS uses the same images.
+
+### What gets started
+
+| Container | What it does |
+|---|---|
+| `db` | PostgreSQL 18 database (data kept in the `pgdata` volume) |
+| `migrate` | Runs once at every start: creates/updates the database tables, then exits |
+| `app` | The Finance OS website on port 3000 |
+| `worker` | Background jobs (daily maintenance, health heartbeat) |
+
+Uploaded files are kept in the `appdata` volume. Volumes survive restarts and updates.
+
+### Step 0 — Install Docker
+
+- **Windows / macOS:** install [Docker Desktop](https://docs.docker.com/desktop/) and start it (on Windows, use the WSL 2 backend).
+- **Linux:** install [Docker Engine](https://docs.docker.com/engine/install/) and the Compose plugin.
+
+Check that it works:
+
+```bash
+docker --version
+docker compose version     # must print v2.x
+```
+
+Plan for about 3 GB of free disk space and 2 GB of free memory.
+
+### Step 1 — Download Finance OS
+
+```bash
+git clone https://github.com/Hasaan-Ahmad/Finance-os.git
+cd Finance-os
+```
+
+No Git? Download the ZIP from the GitHub page (**Code → Download ZIP**), extract it and open a terminal in that folder.
+
+### Step 2 — Create your configuration file
+
+Copy the example file:
+
+```bash
+# macOS / Linux / Git Bash
+cp .env.example .env
+```
+
+```powershell
+# Windows PowerShell
+Copy-Item .env.example .env
+```
+
+Generate three random secrets. This command works on every operating system (it only needs Docker):
+
+```bash
+docker run --rm node:24-alpine node -e "const c=require('crypto');console.log('BETTER_AUTH_SECRET='+c.randomBytes(32).toString('base64'));console.log('APP_ENCRYPTION_KEY='+c.randomBytes(32).toString('base64'));console.log('POSTGRES_PASSWORD='+c.randomBytes(24).toString('hex'))"
+```
+
+It prints three lines. Open `.env` in a text editor and replace the empty lines with them:
+
+```ini
+APP_URL=http://localhost:3000
+BETTER_AUTH_SECRET=<first generated value>
+APP_ENCRYPTION_KEY=<second generated value>
+POSTGRES_PASSWORD=<third generated value>
+```
+
+> 🔐 Keep `.env` private and back it up somewhere safe. Never commit it or share it.
+>
+> `APP_URL` must be **exactly** the address you will type in the browser. Keep `http://localhost:3000` if you only use Finance OS on this computer.
+
+### Step 3 — Start Finance OS
+
+```bash
+docker compose up -d --build
+```
+
+The first start downloads and builds everything and takes a few minutes. Later starts take seconds.
+
+Check that everything is running:
+
+```bash
+docker compose ps
+```
+
+You should see `db` **healthy**, `migrate` **exited (0)**, `app` **healthy** and `worker` **running**. You can also open <http://localhost:3000/api/health/ready> — it should say `"status":"ok"`.
+
+### Step 4 — Create your account
+
+1. Open **<http://localhost:3000>** and choose **Create account**.
+2. The **first** account becomes the owner of this installation. After that, new people can only join through an invitation (see `REGISTRATION_MODE`).
+3. Go to **Settings → Business profile** and enter at least your **legal name** — it is required before you can issue invoices.
+
+That's it — you're running Finance OS. 🎉
+
+### Everyday commands
+
+Run these from the `Finance-os` folder:
+
+| Task | Command |
+|---|---|
+| See status | `docker compose ps` |
+| Follow the logs | `docker compose logs -f app worker` |
+| Stop (keeps everything) | `docker compose stop` |
+| Start again | `docker compose start` |
+| Remove containers (keeps your data) | `docker compose down` |
+| Start after `down` | `docker compose up -d` |
+| ⚠️ Delete **everything, including all data** | `docker compose down -v` |
+
+Containers restart automatically after a reboot as long as Docker itself starts (enable "Start Docker Desktop when you sign in" on Windows/macOS).
+
+### Updating to a new version
+
+1. **Back up first** (see below).
+2. Get the new code and rebuild:
+
+   ```bash
+   git pull
+   docker compose up -d --build
+   ```
+
+The `migrate` container upgrades the database automatically before the new version starts. Read the release notes for any manual steps.
+
+### Backups and restore
+
+Back up **three things**: the database, your uploaded files, and your `.env` file.
+
+**Back up** (works on Windows, macOS and Linux):
+
+```bash
+# 1. Database → finance-os-db.dump
+docker compose exec -T db pg_dump -U finance_os -Fc -f /tmp/finance-os-db.dump finance_os
+docker compose cp db:/tmp/finance-os-db.dump ./finance-os-db.dump
+
+# 2. Uploaded files → finance-os-files/
+docker compose cp app:/data/files ./finance-os-files
+
+# 3. Copy your .env file somewhere safe as well
+```
+
+Store backups somewhere other than this computer and preferably encrypted — they contain your financial data.
+
+**Restore** into a fresh installation (same `.env`):
+
+```bash
+docker compose up -d db                                     # start only the database
+docker compose cp ./finance-os-db.dump db:/tmp/restore.dump
+docker compose exec -T db pg_restore -U finance_os -d finance_os --clean --if-exists /tmp/restore.dump
+docker compose up -d                                        # start everything else
+docker compose cp ./finance-os-files/. app:/data/files     # put files back
+```
+
+Test a restore occasionally — a backup you have never restored is not yet a backup.
+
+### Using it from other devices or the internet
+
+**On your home or office network:** in `.env` set
+
+```ini
+APP_BIND=0.0.0.0
+APP_URL=http://192.168.1.50:3000      # this computer's network address
+```
+
+then run `docker compose up -d`. Open exactly that `APP_URL` from other devices.
+
+**On the internet (VPS / domain):** never expose plain `http` publicly. Keep `APP_BIND=127.0.0.1` and put a reverse proxy with HTTPS in front, for example [Caddy](https://caddyserver.com/) with this `Caddyfile`:
+
+```
+finance.example.com {
+    reverse_proxy 127.0.0.1:3000
+}
+```
+
+and set `APP_URL=https://finance.example.com` in `.env`, then `docker compose up -d`.
+
+### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `Set POSTGRES_PASSWORD in .env` | `.env` is missing or `POSTGRES_PASSWORD` is empty (Step 2). |
+| Port 3000 is already in use | Set `APP_PORT=3001` and `APP_URL=http://localhost:3001` in `.env`, then `docker compose up -d`. |
+| Sign-in or sign-up silently fails | `APP_URL` must match the browser address exactly (including `http`/`https` and port). |
+| `migrate` exited with an error | `docker compose logs migrate` shows why. Usually the database password changed — see next row. |
+| Changed `POSTGRES_PASSWORD` after the first start | The database keeps the password it was created with. Put the old one back, or (⚠️ deletes data) `docker compose down -v` and start fresh. |
+| Readiness shows `"worker":"degraded"` | `docker compose logs worker`; then `docker compose restart worker`. |
+| Container says `Invalid configuration` | The log names the missing or invalid variable in `.env` (the value is never printed). |
+| Using an old PostgreSQL ≤ 17 volume | PostgreSQL 18 stores data differently; migrate with a dump and restore. |
+
+---
+
+## Option 2 — Native installation
+
+Requirements: **Node.js 24 LTS**, npm, and a **PostgreSQL 18** database (UTF-8) with a dedicated user.
 
 ```bash
 git clone https://github.com/Hasaan-Ahmad/Finance-os.git
 cd Finance-os
 npm install                 # also runs `prisma generate`
-cp .env.example .env        # then edit .env (see Configuration)
+cp .env.example .env        # set APP_URL, DATABASE_URL, BETTER_AUTH_SECRET, APP_ENCRYPTION_KEY
 npx prisma migrate deploy   # create tables, constraints and triggers
 npm run db:seed             # reference data (ISO 4217 currencies)
 npm run build
@@ -129,42 +320,39 @@ npm start                   # web app on http://localhost:3000
 npm run worker              # in a second terminal: background jobs
 ```
 
-Open `http://localhost:3000/sign-up` — the **first** account bootstraps the instance. Then fill in **Settings → Business profile** (legal name) before issuing invoices.
+Open `http://localhost:3000/sign-up` — the first account becomes the owner. Use a process manager (systemd, pm2, …) to keep `npm start` and `npm run worker` running, and a reverse proxy for HTTPS.
 
 > npm 11 may ask you to approve install scripts for `prisma`, `@prisma/engines` and `esbuild`; they are listed under `allowScripts` in `package.json`.
-
-### Docker Compose (unverified)
-
-A `Dockerfile` and `docker-compose.yml` (services `db`, `migrate`, `app`, `worker`) are included but **have not been tested yet**. Set `POSTGRES_PASSWORD`, `BETTER_AUTH_SECRET`, `APP_ENCRYPTION_KEY` and `APP_URL` in `.env`, then `docker compose up -d`. Feedback and fixes are welcome.
-
-> PostgreSQL 18 images store data under `/var/lib/postgresql`; volumes from PostgreSQL ≤ 17 need a dump and restore.
 
 ---
 
 ## Configuration
 
+All settings live in `.env` (see [`.env.example`](./.env.example)).
+
 | Variable | Required | Purpose |
 |---|---|---|
-| `APP_URL` | Yes | Public base URL (links, cookies) |
-| `DATABASE_URL` | Yes | PostgreSQL connection string |
+| `APP_URL` | Yes | Exact public address of the app (scheme, host, port) |
 | `BETTER_AUTH_SECRET` | Yes | ≥ 32 random characters |
-| `APP_ENCRYPTION_KEY` | Yes | 32 random bytes, base64 (reserved for encrypting stored secrets) |
+| `APP_ENCRYPTION_KEY` | Yes | 32 random bytes, base64 |
+| `POSTGRES_PASSWORD` | Docker | Password of the bundled database (letters and digits) |
+| `APP_PORT` / `APP_BIND` | Docker | Host port (default `3000`) and interface (`127.0.0.1` local only, `0.0.0.0` network) |
+| `DATABASE_URL` | Native | PostgreSQL connection string (Docker sets this itself) |
 | `REGISTRATION_MODE` | No | `invite_only` (default), `open`, `closed` |
 | `TRUSTED_ORIGINS` | No | Extra allowed origins, comma-separated |
-| `STORAGE_LOCAL_PATH` | No | Persistent file directory (default `./.data/files`) |
+| `STORAGE_LOCAL_PATH` | No | File directory (Docker uses `/data/files` on a volume) |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` | No | Outgoing email |
 | `LOG_LEVEL` | No | `info` (default), `debug`, `warn`, `error` |
-| `POSTGRES_PASSWORD` | Docker only | Password of the bundled database |
 
-Generate secrets with `openssl rand -base64 32`. The app refuses to start with missing or weak secrets and names the variable (never the value). **Without SMTP**, email verification and emailed password resets are off and invitations are shared as links.
+The app refuses to start with missing or weak secrets and names the variable (never the value). **Without SMTP**, email verification and emailed password resets are off and invitations are shared as links.
 
 ---
 
 ## Database
 
 - Schema changes are Prisma migrations in `prisma/migrations/`; financial invariants (immutability, allocation sums, append-only audit) live in hand-written SQL in the `*_constraints` migration.
-- Apply with `npx prisma migrate deploy` before starting a new version.
-- **Back up** with `pg_dump -Fc` (database) plus your `STORAGE_LOCAL_PATH` directory, and keep `BETTER_AUTH_SECRET` / `APP_ENCRYPTION_KEY` safely and separately. Encrypt backups.
+- Docker applies migrations automatically (`migrate` container). Natively, run `npx prisma migrate deploy` before starting a new version.
+- Back up the database **and** the file directory, and keep `BETTER_AUTH_SECRET` / `APP_ENCRYPTION_KEY` safely and separately.
 
 ---
 
@@ -176,23 +364,26 @@ npm run dev               # Next.js dev server
 npm run worker            # background worker
 npm run typecheck
 npm test                  # unit + integration tests
+node scripts/smoke-test.mjs http://localhost:3000   # end-to-end check of a FRESH instance (creates a user)
 ```
 
-Integration tests start a throwaway PostgreSQL 18 automatically (or use `TEST_DATABASE_URL` if set). The local `.env` for `db:local` uses `DATABASE_URL=postgresql://postgres:postgres@localhost:5433/finance_os`.
+Integration tests start a throwaway PostgreSQL 18 automatically (or use `TEST_DATABASE_URL` if set). With `db:local`, use `DATABASE_URL=postgresql://postgres:postgres@localhost:5433/finance_os`.
 
-Test coverage includes: invoice calculation (PRD worked examples + randomized invariant checks), concurrent gap-free numbering, database-level immutability, over-allocation under concurrency, idempotent payments, workspace isolation (application and database level), budgets and audit immutability.
+CI runs typecheck, unit tests, integration tests (PostgreSQL 18), the production build, and the full Docker stack with the smoke test on every push and pull request.
 
 ---
 
 ## Data and Privacy
 
-Your data lives only in your PostgreSQL database and file directory. Finance OS sends **no telemetry**. Outbound connections happen only for SMTP if you configure it. Logs contain IDs and counts, never amounts, descriptions or secrets.
+Your data lives only in your PostgreSQL database and file directory (with Docker: the `pgdata` and `appdata` volumes). Finance OS sends **no telemetry**. Outbound connections happen only for SMTP if you configure it. Logs contain IDs and counts, never amounts, descriptions or secrets.
 
 ---
 
 ## Security
 
 Please report vulnerabilities **privately** via [GitHub private vulnerability reporting](https://github.com/Hasaan-Ahmad/Finance-os/security/advisories/new) — not public issues. Threat model: [Architecture §22](./Architecture.md#22-security-architecture-and-threat-model).
+
+Hosting checklist: use HTTPS for anything beyond your own computer, keep `.env` private, keep the database port closed (the Docker setup never publishes it), update regularly, and encrypt backups.
 
 ---
 
@@ -206,7 +397,7 @@ Issues and pull requests are welcome at [github.com/Hasaan-Ahmad/Finance-os](htt
 
 | Release | Theme | State |
 |---|---|---|
-| 0.1 Foundation | Accounts, workspaces, roles, invitations, audit, health | ✅ mostly done |
+| 0.1 Foundation | Accounts, workspaces, roles, invitations, audit, health, Docker | ✅ mostly done |
 | 0.2 Invoicing core | Profile, customers, taxes, numbering, drafts, preview, issue, PDF, void | ✅ done (logo pending) |
 | 0.3 Payments | Payments, allocations, credits, void | ✅ done |
 | 0.4 Expenses & import | Expenses ✅ · categories & rules ✅ · **bank-statement import** 📋 | in progress |

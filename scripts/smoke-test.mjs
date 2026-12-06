@@ -52,7 +52,12 @@ for (const page of pages) {
 
 const anon = await fetch(`${base}${workspace}`, { redirect: "manual" });
 check(anon.status === 307 && (anon.headers.get("location") ?? "").startsWith("/sign-in"), "signed-out users are redirected to sign-in");
-check(!!anon.headers.get("content-security-policy"), "security headers present");
+check(!!anon.headers.get("content-security-policy"), "security headers on redirects");
+const signInPage = await fetch(`${base}/sign-in`);
+check(
+  !!signInPage.headers.get("content-security-policy") && signInPage.headers.get("x-content-type-options") === "nosniff",
+  "security headers on pages",
+);
 
 const second = await fetch(`${base}/api/auth/sign-up/email`, {
   method: "POST",
