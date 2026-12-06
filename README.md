@@ -199,7 +199,7 @@ Check that everything is running:
 docker compose ps
 ```
 
-You should see `db` **healthy**, `migrate` **exited (0)**, `app` **healthy** and `worker` **running**. You can also open <http://localhost:3000/api/health/ready> — it should say `"status":"ok"`.
+You should see `db` **healthy**, `migrate` **exited (0)**, `app` **healthy** (it shows `health: starting` for up to a minute) and `worker` **running**. You can also open <http://localhost:3000/api/health/ready> — it should say `"status":"ok"`.
 
 ### Step 4 — Create your account
 

@@ -71,7 +71,11 @@ jobs:
         run: |
           docker compose ps -a
           test "$(docker compose ps -a --format '{{.Service}} {{.State}} {{.ExitCode}}' | grep '^migrate ' | awk '{print $2, $3}')" = "exited 0"
-          docker compose ps --format '{{.Service}} {{.Health}}' | grep -q '^app healthy$'
+          for i in $(seq 1 30); do
+            if docker compose ps --format '{{.Service}} {{.Health}}' | grep -q '^app healthy$'; then echo "app healthy"; exit 0; fi
+            sleep 5
+          done
+          echo "app never became healthy"; exit 1
 
       - name: Data survives a restart
         run: |
