@@ -38,7 +38,8 @@ services:
   migrate:
     <<: *app
     restart: "no"
-    command: ["sh", "-c", "node_modules/.bin/prisma migrate deploy && node_modules/.bin/tsx prisma/seed.ts"]
+    # 1) refuse to continue if .env is invalid  2) upgrade the database  3) seed reference data
+    command: ["sh", "-c", "node_modules/.bin/tsx scripts/check-config.ts && node_modules/.bin/prisma migrate deploy && node_modules/.bin/tsx prisma/seed.ts"]
     depends_on:
       db:
         condition: service_healthy

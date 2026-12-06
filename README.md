@@ -172,7 +172,9 @@ Generate three random secrets. This command works on every operating system (it 
 docker run --rm node:24-alpine node -e "const c=require('crypto');console.log('BETTER_AUTH_SECRET='+c.randomBytes(32).toString('base64'));console.log('APP_ENCRYPTION_KEY='+c.randomBytes(32).toString('base64'));console.log('POSTGRES_PASSWORD='+c.randomBytes(24).toString('hex'))"
 ```
 
-It prints three lines. Open `.env` in a text editor and replace the empty lines with them:
+It prints three lines. Open `.env` in a text editor and replace the empty lines with them (copy the whole line, including the `=` sign and any trailing `=`):
+
+> ⚠️ **Don't type your own passwords here.** These must be long random values. A short or hand-typed value stops Finance OS from starting, and `docker compose up` tells you which line is wrong.
 
 ```ini
 APP_URL=http://localhost:3000
@@ -296,10 +298,10 @@ and set `APP_URL=https://finance.example.com` in `.env`, then `docker compose up
 | `Set POSTGRES_PASSWORD in .env` | `.env` is missing or `POSTGRES_PASSWORD` is empty (Step 2). |
 | Port 3000 is already in use | Set `APP_PORT=3001` and `APP_URL=http://localhost:3001` in `.env`, then `docker compose up -d`. |
 | Sign-in or sign-up silently fails | `APP_URL` must match the browser address exactly (including `http`/`https` and port). |
-| `migrate` exited with an error | `docker compose logs migrate` shows why. Usually the database password changed — see next row. |
+| `service "migrate" didn't complete successfully: exit 1` | Run `docker compose logs migrate`. If it says **your .env file has a problem**, it names the variable and prints a command to generate a valid value — paste it into `.env`, then `docker compose up -d`. Otherwise the database password probably changed — see next row. |
 | Changed `POSTGRES_PASSWORD` after the first start | The database keeps the password it was created with. Put the old one back, or (⚠️ deletes data) `docker compose down -v` and start fresh. |
 | Readiness shows `"worker":"degraded"` | `docker compose logs worker`; then `docker compose restart worker`. |
-| Container says `Invalid configuration` | The log names the missing or invalid variable in `.env` (the value is never printed). |
+| Browser shows "This page couldn't load … A server error occurred" | Run `docker compose logs app`. `Invalid configuration` means a value in `.env` is wrong. The log names the variable (never its value). Fix it as above, then `docker compose up -d`. |
 | Using an old PostgreSQL ≤ 17 volume | PostgreSQL 18 stores data differently; migrate with a dump and restore. |
 
 ---

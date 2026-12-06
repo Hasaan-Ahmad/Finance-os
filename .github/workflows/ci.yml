@@ -103,6 +103,18 @@ jobs:
           docker compose exec -T db psql -U finance_os -d finance_os -tAc 'SELECT count(*) FROM "user"' | grep -qx 1
           echo "Restore verified: the user created before the backup is back."
 
+      - name: A weak secret in .env stops startup with a readable message
+        run: |
+          set +e
+          out=$(docker compose run --rm --no-deps -e BETTER_AUTH_SECRET=my-own-password migrate 2>&1)
+          code=$?
+          set -e
+          echo "$out"
+          test "$code" -ne 0
+          echo "$out" | grep -q "your .env file has a problem"
+          echo "$out" | grep -q "BETTER_AUTH_SECRET must be at least 32 characters"
+          ! echo "$out" | grep -q "my-own-password"
+
       - name: Show service status and logs
         if: always()
         run: |
